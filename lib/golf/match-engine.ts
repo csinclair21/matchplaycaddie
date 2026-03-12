@@ -1,0 +1,282 @@
+type Player = {
+  id: string;
+  name: string;
+  side: "A" | "B";
+  slot: "a1" | "a2" | "b1" | "b2";
+};
+
+type Hole = {
+  hole_number: number;
+};
+
+type ScoresByHole = Record<number, Record<string, number>>;
+type Strokes = Record<string, Record<number, number>>;
+
+type HoleMarker = {
+  hole_number: number;
+  winner: "A" | "B" | "HALVE" | null;
+};
+
+type MatchStatus = {
+  status: string;
+  holesWonA: number;
+  holesWonB: number;
+  holesPlayed: number;
+  markers: HoleMarker[];
+};
+
+type RoundFormat = "standard" | "team_only" | "team_only_3v3";
+
+function emptyMarkers(holes: Hole[]): HoleMarker[] {
+  return holes.map((hole) => ({
+    hole_number: hole.hole_number,
+    winner: null,
+  }));
+}
+
+function buildStatus(
+  labelA: string,
+  labelB: string,
+  holesWonA: number,
+  holesWonB: number,
+  holesPlayed: number,
+  totalHoles: number
+): string {
+  const diff = holesWonA - holesWonB;
+  const holesRemaining = totalHoles - holesPlayed;
+
+  if (Math.abs(diff) > holesRemaining) {
+    const winner = diff > 0 ? labelA : labelB;
+    return `${winner} wins ${Math.abs(diff)} & ${holesRemaining}`;
+  }
+
+  if (diff === 0) return "All Square";
+  if (diff > 0) return `${labelA} ${diff} Up`;
+  return `${labelB} ${Math.abs(diff)} Up`;
+}
+
+function computeBestBallMatchStatus(
+  holes: Hole[],
+  scores: ScoresByHole,
+  strokes: Strokes,
+  teamAPlayers: Player[],
+  teamBPlayers: Player[],
+  labelA: string,
+  labelB: string
+): MatchStatus {
+  if (teamAPlayers.length === 0 || teamBPlayers.length === 0) {
+    return {
+      status: "Unavailable",
+      holesWonA: 0,
+      holesWonB: 0,
+      holesPlayed: 0,
+      markers: emptyMarkers(holes),
+    };
+  }
+
+  let holesWonA = 0;
+  let holesWonB = 0;
+  let holesPlayed = 0;
+  const markers: HoleMarker[] = [];
+
+  for (const hole of holes) {
+    const holeScores = scores[hole.hole_number];
+    if (!holeScores) {
+      markers.push({ hole_number: hole.hole_number, winner: null });
+      continue;
+    }
+
+    let bestANet: number | null = null;
+    let bestBNet: number | null = null;
+
+    for (const p of teamAPlayers) {
+      const gross = holeScores[p.id];
+      if (gross == null) continue;
+
+      const stroke = strokes[p.id]?.[hole.hole_number] ?? 0;
+      const net = gross - stroke;
+
+      if (bestANet === null || net < bestANet) {
+        bestANet = net;
+      }
+    }
+
+    for (const p of teamBPlayers) {
+      const gross = holeScores[p.id];
+      if (gross == null) continue;
+
+      const stroke = strokes[p.id]?.[hole.hole_number] ?? 0;
+      const net = gross - stroke;
+
+      if (bestBNet === null || net < bestBNet) {
+        bestBNet = net;
+      }
+    }
+
+    if (bestANet === null || bestBNet === null) {
+      markers.push({ hole_number: hole.hole_number, winner: null });
+      continue;
+    }
+
+    holesPlayed++;
+
+    if (bestANet < bestBNet) {
+      holesWonA++;
+      markers.push({ hole_number: hole.hole_number, winner: "A" });
+    } else if (bestBNet < bestANet) {
+      holesWonB++;
+      markers.push({ hole_number: hole.hole_number, winner: "B" });
+    } else {
+      markers.push({ hole_number: hole.hole_number, winner: "HALVE" });
+    }
+  }
+
+  const status =
+    holesPlayed === 0
+      ? "No scores yet"
+      : buildStatus(labelA, labelB, holesWonA, holesWonB, holesPlayed, holes.length);
+
+  return {
+    status,
+    holesWonA,
+    holesWonB,
+    holesPlayed,
+    markers,
+  };
+}
+
+function computeSinglesMatchStatus(
+  holes: Hole[],
+  scores: ScoresByHole,
+  strokes: Strokes,
+  playerA: Player,
+  playerB: Player
+): MatchStatus {
+  let holesWonA = 0;
+  let holesWonB = 0;
+  let holesPlayed = 0;
+  const markers: HoleMarker[] = [];
+
+  for (const hole of holes) {
+    const holeScores = scores[hole.hole_number];
+    if (!holeScores) {
+      markers.push({ hole_number: hole.hole_number, winner: null });
+      continue;
+    }
+
+    const grossA = holeScores[playerA.id];
+    const grossB = holeScores[playerB.id];
+
+    if (grossA == null || grossB == null) {
+      markers.push({ hole_number: hole.hole_number, winner: null });
+      continue;
+    }
+
+    const strokeA = strokes[playerA.id]?.[hole.hole_number] ?? 0;
+    const strokeB = strokes[playerB.id]?.[hole.hole_number] ?? 0;
+
+    const netA = grossA - strokeA;
+    const netB = grossB - strokeB;
+
+    holesPlayed++;
+
+    if (netA < netB) {
+      holesWonA++;
+      markers.push({ hole_number: hole.hole_number, winner: "A" });
+    } else if (netB < netA) {
+      holesWonB++;
+      markers.push({ hole_number: hole.hole_number, winner: "B" });
+    } else {
+      markers.push({ hole_number: hole.hole_number, winner: "HALVE" });
+    }
+  }
+
+  const status =
+    holesPlayed === 0
+      ? "No scores yet"
+      : buildStatus(playerA.name, playerB.name, holesWonA, holesWonB, holesPlayed, holes.length);
+
+  return {
+    status,
+    holesWonA,
+    holesWonB,
+    holesPlayed,
+    markers,
+  };
+}
+
+export function calculateMatchResults(
+  holes: Hole[],
+  scores: ScoresByHole,
+  teamStrokes: Strokes,
+  singles1Strokes: Strokes,
+  singles2Strokes: Strokes,
+  players: Player[],
+  roundFormat: RoundFormat
+) {
+  const a1 = players.find((p) => p.slot === "a1");
+  const a2 = players.find((p) => p.slot === "a2");
+  const b1 = players.find((p) => p.slot === "b1");
+  const b2 = players.find((p) => p.slot === "b2");
+
+  const teamAPlayers = players.filter((p) => p.side === "A");
+  const teamBPlayers = players.filter((p) => p.side === "B");
+
+  const teamMatch = computeBestBallMatchStatus(
+    holes,
+    scores,
+    teamStrokes,
+    teamAPlayers,
+    teamBPlayers,
+    "Team A",
+    "Team B"
+  );
+
+  if (roundFormat !== "standard") {
+    return {
+      teamMatch,
+      singles1: {
+        status: "Not used",
+        holesWonA: 0,
+        holesWonB: 0,
+        holesPlayed: 0,
+        markers: emptyMarkers(holes),
+      },
+      singles2: {
+        status: "Not used",
+        holesWonA: 0,
+        holesWonB: 0,
+        holesPlayed: 0,
+        markers: emptyMarkers(holes),
+      },
+    };
+  }
+
+  const singles1 =
+    a1 && b1
+      ? computeSinglesMatchStatus(holes, scores, singles1Strokes, a1, b1)
+      : {
+          status: "Unavailable",
+          holesWonA: 0,
+          holesWonB: 0,
+          holesPlayed: 0,
+          markers: emptyMarkers(holes),
+        };
+
+  const singles2 =
+    a2 && b2
+      ? computeSinglesMatchStatus(holes, scores, singles2Strokes, a2, b2)
+      : {
+          status: "Unavailable",
+          holesWonA: 0,
+          holesWonB: 0,
+          holesPlayed: 0,
+          markers: emptyMarkers(holes),
+        };
+
+  return {
+    teamMatch,
+    singles1,
+    singles2,
+  };
+}
