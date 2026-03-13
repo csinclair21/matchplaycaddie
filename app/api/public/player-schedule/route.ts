@@ -16,6 +16,7 @@ type RoundRow = {
   rating: number;
   par: number;
   handicap_allowance_pct: number;
+  round_format: string | null;
 };
 
 type MatchRow = {
@@ -124,12 +125,12 @@ export async function GET(req: NextRequest) {
   const playerNameMap = new Map((allPlayers ?? []).map((p: any) => [p.id, p.name]));
 
   const { data: rounds } = await supabase
-    .from("rounds")
-    .select(
-      "id, round_number, date, course_name, tees_name, slope, rating, par, handicap_allowance_pct"
-    )
-    .eq("event_id", event.id)
-    .order("round_number");
+  .from("rounds")
+  .select(
+    "id, round_number, date, course_name, tees_name, slope, rating, par, handicap_allowance_pct, round_format"
+  )
+  .eq("event_id", event.id)
+  .order("round_number");
 
   const { data: matches } = await supabase
     .from("round_matches")
@@ -173,7 +174,7 @@ export async function GET(req: NextRequest) {
     const holes = (holesResult.data ?? []) as HoleRow[];
 
     if (matchIndex === -1) {
-      scheduleRounds.push({
+            scheduleRounds.push({
         roundNumber: round.round_number,
         date: round.date,
         teeTime: null,
@@ -183,6 +184,7 @@ export async function GET(req: NextRequest) {
         playing: false,
         teammates: [],
         opponents: [],
+        individualOpponent: null,
         holes,
         grossByHole: {},
         netByHole: {},
@@ -210,6 +212,30 @@ export async function GET(req: NextRequest) {
 
     const teammates = teammateIds.map((id) => playerNameMap.get(id as string)).filter(Boolean);
     const opponents = opponentIds.map((id) => playerNameMap.get(id as string)).filter(Boolean);
+
+        let individualOpponent: string | null = null;
+
+    if (round.round_format === "standard") {
+      if (match.team_a1_player_id === player.id) {
+        individualOpponent = match.team_b1_player_id
+          ? playerNameMap.get(match.team_b1_player_id) ?? null
+          : null;
+      } else if (match.team_a2_player_id === player.id) {
+        individualOpponent = match.team_b2_player_id
+          ? playerNameMap.get(match.team_b2_player_id) ?? null
+          : null;
+      } else if (match.team_b1_player_id === player.id) {
+        individualOpponent = match.team_a1_player_id
+          ? playerNameMap.get(match.team_a1_player_id) ?? null
+          : null;
+      } else if (match.team_b2_player_id === player.id) {
+        individualOpponent = match.team_a2_player_id
+          ? playerNameMap.get(match.team_a2_player_id) ?? null
+          : null;
+      }
+    } else if (round.round_format === "team_only" || round.round_format === "team_only_3v3") {
+      individualOpponent = "Team-only format";
+    }
 
     const { data: holeScores } = await supabase
       .from("hole_scores")
@@ -251,7 +277,7 @@ export async function GET(req: NextRequest) {
         gross == null ? null : gross - (strokeMap[hole.hole_number] ?? 0);
     }
 
-    scheduleRounds.push({
+        scheduleRounds.push({
       roundNumber: round.round_number,
       date: round.date,
       teeTime: match.tee_time,
@@ -261,6 +287,7 @@ export async function GET(req: NextRequest) {
       playing: true,
       teammates,
       opponents,
+      individualOpponent,
       holes,
       grossByHole,
       netByHole,

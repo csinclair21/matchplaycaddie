@@ -17,6 +17,7 @@ type ScheduleRound = {
   playing: boolean;
   teammates: string[];
   opponents: string[];
+  individualOpponent: string | null;
   holes: { hole_number: number; par: number }[];
   grossByHole: Record<number, number | null>;
   netByHole: Record<number, number | null>;
@@ -163,6 +164,10 @@ export default function SchedulePage() {
                     <div>
                       <span className="font-medium">Opponents:</span>{" "}
                       {round.opponents.length ? round.opponents.join(", ") : "None"}
+                    </div>
+                                        <div>
+                      <span className="font-medium">Individual Opponent:</span>{" "}
+                      {round.individualOpponent ?? "None"}
                     </div>
                   </>
                 ) : (
