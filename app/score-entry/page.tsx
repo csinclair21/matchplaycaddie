@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { resolveEventCode } from "@/lib/eventCode";
 
 type Match = {
   id: string;
@@ -37,9 +38,15 @@ type LoadedMatch = {
     singles1_status: string;
     singles2_status: string;
     show_singles: boolean;
+    round_format?: "standard" | "team_only" | "team_only_3v3" | "nassau";
     team_markers: { hole_number: number; winner: "A" | "B" | "HALVE" | null }[];
     singles1_markers: { hole_number: number; winner: "A" | "B" | "HALVE" | null }[];
     singles2_markers: { hole_number: number; winner: "A" | "B" | "HALVE" | null }[];
+    nassau?: {
+      front: { status: string; markers: { hole_number: number; winner: "A" | "B" | "HALVE" | null }[] };
+      back: { status: string; markers: { hole_number: number; winner: "A" | "B" | "HALVE" | null }[] };
+      total: { status: string; markers: { hole_number: number; winner: "A" | "B" | "HALVE" | null }[] };
+    } | null;
     course: {
       id: string;
       name: string;
@@ -58,6 +65,7 @@ type LoadedMatch = {
 
 export default function ScoreEntryPage() {
   const [eventCode, setEventCode] = useState("GOLF26");
+  const [eventReady, setEventReady] = useState(false);
   const [round, setRound] = useState(1);
   const [matchIndex, setMatchIndex] = useState(0);
   const [currentHole, setCurrentHole] = useState(1);
@@ -75,16 +83,15 @@ export default function ScoreEntryPage() {
   const saveRequestId = useRef(0);
 
   useEffect(() => {
-    const code = (localStorage.getItem("event_code") ?? "GOLF26")
-      .toUpperCase()
-      .trim();
-    setEventCode(code || "GOLF26");
+    setEventCode(resolveEventCode());
+    setEventReady(true);
   }, []);
 
   useEffect(() => {
+    if (!eventReady) return;
     void loadMatches();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [eventCode, round]);
+  }, [eventReady, eventCode, round]);
 
   useEffect(() => {
     if (matchIndex >= matches.length) {
@@ -465,9 +472,23 @@ export default function ScoreEntryPage() {
   Index {hole.stroke_index}
 </div>
 
-<div className="mt-2 text-sm font-semibold text-blue-600">
-  Team Match: {matchData.match.team_status}
-</div>
+{matchData.match.round_format === "nassau" && matchData.match.nassau ? (
+  <div className="mt-2 space-y-0.5">
+    <div className="text-sm font-semibold text-blue-600">
+      Front 9: {matchData.match.nassau.front.status}
+    </div>
+    <div className="text-sm font-semibold text-blue-600">
+      Back 9: {matchData.match.nassau.back.status}
+    </div>
+    <div className="text-sm font-semibold text-blue-600">
+      Total 18: {matchData.match.nassau.total.status}
+    </div>
+  </div>
+) : (
+  <div className="mt-2 text-sm font-semibold text-blue-600">
+    Team Match: {matchData.match.team_status}
+  </div>
+)}
 
                 {matchData.match.show_singles && (
                   <>
@@ -516,9 +537,15 @@ export default function ScoreEntryPage() {
                   Hole {currentHole} result:
                 </div>
 
-                <div className="text-xs text-gray-600">
-                  Team Match: {currentHoleResult(matchData.match.team_markers)}
-                </div>
+                {matchData.match.round_format === "nassau" && matchData.match.nassau ? (
+                  <div className="text-xs text-gray-600">
+                    This hole: {currentHoleResult(matchData.match.nassau.total.markers)}
+                  </div>
+                ) : (
+                  <div className="text-xs text-gray-600">
+                    Team Match: {currentHoleResult(matchData.match.team_markers)}
+                  </div>
+                )}
 
                 {matchData.match.show_singles && (
                   <>
@@ -534,15 +561,49 @@ export default function ScoreEntryPage() {
                   </>
                 )}
 
-                <div className="mt-4">
-                  <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">
-                    Team Match Progress
+                {matchData.match.round_format === "nassau" && matchData.match.nassau ? (
+                  <>
+                    <div className="mt-4">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                        Front 9
+                      </div>
+                      <MatchStrip
+                        markers={matchData.match.nassau.front.markers}
+                        currentHole={currentHole}
+                      />
+                    </div>
+
+                    <div className="mt-3">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                        Back 9
+                      </div>
+                      <MatchStrip
+                        markers={matchData.match.nassau.back.markers}
+                        currentHole={currentHole}
+                      />
+                    </div>
+
+                    <div className="mt-3">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                        Total 18
+                      </div>
+                      <MatchStrip
+                        markers={matchData.match.nassau.total.markers}
+                        currentHole={currentHole}
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <div className="mt-4">
+                    <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                      Team Match Progress
+                    </div>
+                    <MatchStrip
+                      markers={matchData.match.team_markers}
+                      currentHole={currentHole}
+                    />
                   </div>
-                  <MatchStrip
-                    markers={matchData.match.team_markers}
-                    currentHole={currentHole}
-                  />
-                </div>
+                )}
 
                 {matchData.match.show_singles && (
                   <>

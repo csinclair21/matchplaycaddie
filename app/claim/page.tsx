@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
+import { resolveEventCode } from "@/lib/eventCode";
 
 type PlayerOption = {
   id: string;
@@ -14,6 +15,7 @@ export default function ClaimPage() {
   const router = useRouter();
 
   const [eventCode, setEventCode] = useState("GOLF26");
+  const [eventReady, setEventReady] = useState(false);
   const [players, setPlayers] = useState<PlayerOption[]>([]);
   const [selectedPlayerId, setSelectedPlayerId] = useState("");
   const [pin, setPin] = useState("");
@@ -29,7 +31,15 @@ export default function ClaimPage() {
 
   const isFirstTimeSetup = selectedPlayer ? selectedPlayer.pin === null : false;
 
+  // Pre-fill the event code from ?event= (or a previously saved value) on first load.
   useEffect(() => {
+    setEventCode(resolveEventCode());
+    setEventReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!eventReady) return;
+
     const code = eventCode.trim().toUpperCase();
 
     setSelectedPlayerId("");
@@ -47,7 +57,7 @@ export default function ClaimPage() {
     }, 250);
 
     return () => clearTimeout(timeout);
-  }, [eventCode]);
+  }, [eventReady, eventCode]);
 
   async function loadPlayers(code: string) {
     setLoadingPlayers(true);

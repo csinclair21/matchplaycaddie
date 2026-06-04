@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { resolveEventCode } from "@/lib/eventCode";
 
 type PlayerOption = {
   id: string;
@@ -35,21 +36,21 @@ function sumValues(values: (number | null)[]) {
 
 export default function SchedulePage() {
   const [eventCode, setEventCode] = useState("GOLF26");
+  const [eventReady, setEventReady] = useState(false);
   const [players, setPlayers] = useState<PlayerOption[]>([]);
   const [selectedPlayerId, setSelectedPlayerId] = useState("");
   const [data, setData] = useState<ScheduleData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const code = (localStorage.getItem("event_code") ?? "GOLF26")
-      .toUpperCase()
-      .trim();
     const playerId = localStorage.getItem("player_id") ?? "";
-    setEventCode(code || "GOLF26");
+    setEventCode(resolveEventCode());
+    setEventReady(true);
     setSelectedPlayerId(playerId);
   }, []);
 
   useEffect(() => {
+    if (!eventReady) return;
     if (!eventCode) return;
 
     fetch(`/api/public/list-players?event_code=${encodeURIComponent(eventCode)}`)
@@ -57,9 +58,10 @@ export default function SchedulePage() {
       .then((json) => {
         setPlayers(json.players ?? []);
       });
-  }, [eventCode]);
+  }, [eventReady, eventCode]);
 
   useEffect(() => {
+    if (!eventReady) return;
     if (!eventCode || !selectedPlayerId) return;
 
     setError(null);
@@ -78,7 +80,7 @@ export default function SchedulePage() {
         }
         setData(json);
       });
-  }, [eventCode, selectedPlayerId]);
+  }, [eventReady, eventCode, selectedPlayerId]);
 
   const selectedPlayerName = useMemo(
     () => players.find((p) => p.id === selectedPlayerId)?.name ?? "",

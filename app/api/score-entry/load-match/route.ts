@@ -5,7 +5,10 @@ import {
   type HoleStroke,
 } from "@/lib/golf/handicap";
 import { supabaseServer } from "@/lib/supabaseServer";
-import { calculateMatchResults } from "@/lib/golf/match-engine";
+import {
+  calculateMatchResults,
+  calculateNassauResults,
+} from "@/lib/golf/match-engine";
 
 type MatchPlayer = {
   id: string;
@@ -34,7 +37,7 @@ type MatchRow = {
     rating: number;
     par: number;
     handicap_allowance_pct: number;
-    round_format: "standard" | "team_only" | "team_only_3v3";
+    round_format: "standard" | "team_only" | "team_only_3v3" | "nassau";
     is_locked: boolean;
     locked_at: string | null;
   } | null;
@@ -442,6 +445,30 @@ export async function GET(req: NextRequest) {
     match.round.round_format ?? "standard"
   );
 
+  // Nassau: compute front 9 / back 9 / total 18 from the same low-of-4 strokes
+  // already built above. Slot-based sides; reuses the untouched best-ball engine.
+  let nassau:
+    | {
+        front: { status: string; markers: Marker[] };
+        back: { status: string; markers: Marker[] };
+        total: { status: string; markers: Marker[] };
+      }
+    | null = null;
+
+  if (match.round.round_format === "nassau") {
+    const r = calculateNassauResults(
+      holes,
+      scoresByHole,
+      teamStrokesReceived,
+      players
+    );
+    nassau = {
+      front: { status: r.front.status, markers: r.front.markers },
+      back: { status: r.back.status, markers: r.back.markers },
+      total: { status: r.total.status, markers: r.total.markers },
+    };
+  }
+
   // For 3v3 team-only rounds, override the displayed team status/markers so they
   // reflect the combined result across both groups in the round.
   if (match.round.round_format === "team_only_3v3") {
@@ -579,6 +606,7 @@ export async function GET(req: NextRequest) {
       team_markers: matchResults.teamMatch.markers,
       singles1_markers: matchResults.singles1.markers,
       singles2_markers: matchResults.singles2.markers,
+      nassau,
       course: {
         id: courseLookup.course.id,
         name: match.round.course_name,

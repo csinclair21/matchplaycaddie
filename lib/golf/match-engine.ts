@@ -25,7 +25,7 @@ type MatchStatus = {
   markers: HoleMarker[];
 };
 
-type RoundFormat = "standard" | "team_only" | "team_only_3v3";
+type RoundFormat = "standard" | "team_only" | "team_only_3v3" | "nassau";
 
 function emptyMarkers(holes: Hole[]): HoleMarker[] {
   return holes.map((hole) => ({
@@ -278,5 +278,46 @@ export function calculateMatchResults(
     teamMatch,
     singles1,
     singles2,
+  };
+}
+
+// Nassau: the existing 2v2 best-ball match, computed three times over three
+// hole ranges (front 9, back 9, total 18). Sides come from the slots
+// (a1/a2 = Side A, b1/b2 = Side B); team_id is not consulted. Pass the same
+// low-of-4 stroke maps the caller already computed — strokes stay allocated
+// across the full 18 by stroke index; each range only scores the holes in it.
+// This reuses computeBestBallMatchStatus untouched, so the live GOLF26 engine
+// is unaffected.
+export function calculateNassauResults(
+  holes: Hole[],
+  scores: ScoresByHole,
+  teamStrokes: Strokes,
+  players: Player[]
+): { front: MatchStatus; back: MatchStatus; total: MatchStatus } {
+  const teamAPlayers = players.filter((p) => p.side === "A");
+  const teamBPlayers = players.filter((p) => p.side === "B");
+
+  const frontHoles = holes.filter(
+    (h) => h.hole_number >= 1 && h.hole_number <= 9
+  );
+  const backHoles = holes.filter(
+    (h) => h.hole_number >= 10 && h.hole_number <= 18
+  );
+
+  const compute = (range: Hole[]) =>
+    computeBestBallMatchStatus(
+      range,
+      scores,
+      teamStrokes,
+      teamAPlayers,
+      teamBPlayers,
+      "Side A",
+      "Side B"
+    );
+
+  return {
+    front: compute(frontHoles),
+    back: compute(backHoles),
+    total: compute(holes),
   };
 }

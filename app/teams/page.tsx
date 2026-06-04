@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { resolveEventCode } from "@/lib/eventCode";
 
 type TeamPlayer = {
   id: string;
@@ -22,17 +23,17 @@ function fmtHandicap(value: number | null) {
 
 export default function TeamsPage() {
   const [eventCode, setEventCode] = useState("GOLF26");
+  const [eventReady, setEventReady] = useState(false);
   const [teams, setTeams] = useState<TeamGroup[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const code = (localStorage.getItem("event_code") ?? "GOLF26")
-      .toUpperCase()
-      .trim();
-    setEventCode(code || "GOLF26");
+    setEventCode(resolveEventCode());
+    setEventReady(true);
   }, []);
 
   useEffect(() => {
+    if (!eventReady) return;
     if (!eventCode) return;
 
     fetch(`/api/public/teams?event_code=${encodeURIComponent(eventCode)}`)
@@ -47,7 +48,7 @@ export default function TeamsPage() {
       .catch(() => {
         setError("Failed to load teams");
       });
-  }, [eventCode]);
+  }, [eventReady, eventCode]);
 
   if (error) {
     return (

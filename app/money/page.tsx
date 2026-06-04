@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { resolveEventCode } from "@/lib/eventCode";
 
 type TeamColumn = {
   key: string;
@@ -51,6 +52,7 @@ function round2(value: number) {
 
 export default function MoneyPage() {
   const [eventCode, setEventCode] = useState("GOLF26");
+  const [eventReady, setEventReady] = useState(false);
   const [leaderboard, setLeaderboard] = useState<LeaderboardData | null>(null);
   const [teamWinnerTeamId, setTeamWinnerTeamId] = useState<string | null>(null);
   const [teams, setTeams] = useState<Team[]>([]);
@@ -65,13 +67,12 @@ export default function MoneyPage() {
   const OVERALL_PRIZES = [300, 100, 50];
 
   useEffect(() => {
-    const code = (localStorage.getItem("event_code") ?? "GOLF26")
-      .toUpperCase()
-      .trim();
-    setEventCode(code || "GOLF26");
+    setEventCode(resolveEventCode());
+    setEventReady(true);
   }, []);
 
   useEffect(() => {
+    if (!eventReady) return;
     if (!eventCode) return;
 
     Promise.all([
@@ -120,7 +121,7 @@ export default function MoneyPage() {
       .catch(() => {
         setError("Failed to load money tracker");
       });
-  }, [eventCode]);
+  }, [eventReady, eventCode]);
 
   const teamOutcome = useMemo(() => {
   if (!leaderboard || leaderboard.teamRows.length < 2) {

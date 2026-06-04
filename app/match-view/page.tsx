@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { resolveEventCode } from "@/lib/eventCode";
 
 type Match = {
   id: string;
@@ -119,6 +120,7 @@ function MatchStrip({
 
 function MatchViewInner() {
   const [eventCode, setEventCode] = useState("GOLF26");
+  const [eventReady, setEventReady] = useState(false);
   const [round, setRound] = useState(1);
   const [matchIndex, setMatchIndex] = useState(0);
   const [currentHole, setCurrentHole] = useState(1);
@@ -136,16 +138,15 @@ function MatchViewInner() {
   const queryMatch = Number(searchParams.get("match") ?? "1");
 
   useEffect(() => {
-    const code = (localStorage.getItem("event_code") ?? "GOLF26")
-      .toUpperCase()
-      .trim();
-    setEventCode(code || "GOLF26");
+    setEventCode(resolveEventCode());
+    setEventReady(true);
   }, []);
 
   useEffect(() => {
+    if (!eventReady) return;
     void loadMatches();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [eventCode, round]);
+  }, [eventReady, eventCode, round]);
 
   useEffect(() => {
     if (matchIndex >= matches.length) {

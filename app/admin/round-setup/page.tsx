@@ -174,6 +174,20 @@ export default function AdminRoundSetupPage() {
       return;
     }
 
+    // Nassau duplicate guard: a player may not occupy more than one slot in a match.
+    if (roundFormat === "nassau") {
+      for (let i = 0; i < matches.length; i++) {
+        const m = matches[i];
+        const ids = [m.a1, m.a2, m.b1, m.b2].filter((id) => id !== "");
+        if (new Set(ids).size !== ids.length) {
+          alert(
+            `Match ${i + 1}: the same player is assigned to more than one slot. Each player can only be in one slot.`
+          );
+          return;
+        }
+      }
+    }
+
     const holesRes = await fetch(
       `/api/admin/get-course-holes?course_id=${encodeURIComponent(selectedCourse.id)}`,
       { credentials: "include" }
@@ -266,6 +280,25 @@ export default function AdminRoundSetupPage() {
     });
   }
 
+  // Players available for a given slot's dropdown.
+  // Non-Nassau formats keep the existing team filtering (A-slots = Team A,
+  // B-slots = Team B), unchanged. Nassau (Option B) shows ALL players so both
+  // 2-man pairs can come from the same foursome, and excludes any player
+  // already chosen in the other three slots of that match (duplicate guard).
+  function slotOptions(idx: number, slot: "a1" | "a2" | "b1" | "b2") {
+    if (roundFormat !== "nassau") {
+      return slot.startsWith("a") ? teamA : teamB;
+    }
+
+    const m = matches[idx];
+    const takenByOtherSlots = (["a1", "a2", "b1", "b2"] as const)
+      .filter((s) => s !== slot)
+      .map((s) => m[s])
+      .filter((id) => id !== "");
+
+    return players.filter((p) => !takenByOtherSlots.includes(p.id));
+  }
+
   return (
     <div className="min-h-screen p-6">
       <div className="max-w-5xl mx-auto">
@@ -302,6 +335,7 @@ export default function AdminRoundSetupPage() {
               <option value="standard">Standard Ryder Format (2v2 + singles)</option>
               <option value="team_only">Team Match Only (2v2)</option>
               <option value="team_only_3v3">Team Match Only (3v3)</option>
+              <option value="nassau">Nassau (2v2 best ball — F/B/Total)</option>
             </select>
           </div>
 
@@ -367,7 +401,7 @@ export default function AdminRoundSetupPage() {
                     onChange={(e) => updateMatch(idx, "a1", e.target.value)}
                   >
                     <option value="">A1</option>
-                    {teamA.map(playerOption)}
+                    {slotOptions(idx, "a1").map(playerOption)}
                   </select>
 
                   <select
@@ -376,7 +410,7 @@ export default function AdminRoundSetupPage() {
                     onChange={(e) => updateMatch(idx, "a2", e.target.value)}
                   >
                     <option value="">A2</option>
-                    {teamA.map(playerOption)}
+                    {slotOptions(idx, "a2").map(playerOption)}
                   </select>
                 </div>
 
@@ -389,7 +423,7 @@ export default function AdminRoundSetupPage() {
                     onChange={(e) => updateMatch(idx, "b1", e.target.value)}
                   >
                     <option value="">B1</option>
-                    {teamB.map(playerOption)}
+                    {slotOptions(idx, "b1").map(playerOption)}
                   </select>
 
                   <select
@@ -398,7 +432,7 @@ export default function AdminRoundSetupPage() {
                     onChange={(e) => updateMatch(idx, "b2", e.target.value)}
                   >
                     <option value="">B2</option>
-                    {teamB.map(playerOption)}
+                    {slotOptions(idx, "b2").map(playerOption)}
                   </select>
                 </div>
               </div>

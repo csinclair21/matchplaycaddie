@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { resolveEventCode } from "@/lib/eventCode";
 
 type TeamColumn = {
   key: string;
@@ -42,18 +43,19 @@ function fmtCell(value: number | null) {
 
 export default function LeaderboardPage() {
   const [eventCode, setEventCode] = useState("GOLF26");
+  const [eventReady, setEventReady] = useState(false);
   const [data, setData] = useState<LeaderboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const code = (localStorage.getItem("event_code") ?? "GOLF26")
-      .toUpperCase()
-      .trim();
-    setEventCode(code || "GOLF26");
+    setEventCode(resolveEventCode());
+    setEventReady(true);
   }, []);
 
   useEffect(() => {
+    if (!eventReady) return;
+
     async function load() {
       setLoading(true);
       setError(null);
@@ -77,7 +79,7 @@ export default function LeaderboardPage() {
     }
 
     load();
-  }, [eventCode]);
+  }, [eventReady, eventCode]);
 
   if (loading) {
     return (
