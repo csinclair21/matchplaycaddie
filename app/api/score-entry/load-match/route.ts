@@ -484,6 +484,12 @@ export async function GET(req: NextRequest) {
   // computed from the SAME entered scores, in a separate pass. Filled in below.
   let foursome: { status: string; markers: Marker[] } | null = null;
 
+  // Low-of-8 stroke allocation for the on-screen players (friday_combined only),
+  // so the page can show BOTH the Nassau (low-of-4) and Team Match (low-of-8)
+  // stroke hints. Stays null for every other format.
+  let foursomeStrokesReceived: Record<string, Record<number, number>> | null =
+    null;
+
   // For 3v3 team-only rounds, override the displayed team status/markers so they
   // reflect the combined result across both groups in the round.
   if (match.round.round_format === "team_only_3v3") {
@@ -826,6 +832,15 @@ export async function GET(req: NextRequest) {
         );
 
         foursome = { status: result.status, markers: result.markers };
+
+        // Surface the low-of-8 strokes for the 4 players shown on this screen.
+        const fsr: Record<string, Record<number, number>> = {};
+        for (const player of players) {
+          if (combinedStrokes[player.id]) {
+            fsr[player.id] = combinedStrokes[player.id];
+          }
+        }
+        foursomeStrokesReceived = fsr;
       }
     }
   }
@@ -864,5 +879,6 @@ export async function GET(req: NextRequest) {
     holes,
     scores: scoresByHole,
     strokes_received: strokesReceived,
+    foursome_strokes_received: foursomeStrokesReceived,
   });
 }

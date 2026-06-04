@@ -72,6 +72,7 @@ type LoadedMatch = {
   holes: Hole[];
   scores: Record<number, Record<string, number | null>>;
   strokes_received: Record<string, Record<number, number>>;
+  foursome_strokes_received?: Record<string, Record<number, number>> | null;
 };
 
 export default function ScoreEntryPage() {
@@ -324,6 +325,10 @@ export default function ScoreEntryPage() {
 
   function strokesFor(playerId: string) {
     return matchData?.strokes_received[playerId]?.[currentHole] ?? 0;
+  }
+
+  function foursomeStrokesFor(playerId: string) {
+    return matchData?.foursome_strokes_received?.[playerId]?.[currentHole] ?? 0;
   }
 
   function currentHoleResult(
@@ -693,16 +698,50 @@ matchData.match.nassau ? (
                   >
                     <div>
                       <div className="font-medium">{player.name}</div>
-                      <div
-  className={`text-xs ${
-    strokesFor(player.id) > 0 ? "font-semibold text-gray-900" : "text-gray-500"
-  }`}
->
-  CH {player.course_handicap ?? "—"} •{" "}
-  {strokesFor(player.id) > 0
-    ? `Gets ${strokesFor(player.id)}`
-    : "No stroke here"}
-</div>
+                      {matchData.match.round_format === "friday_combined" ? (
+                        <div className="text-xs">
+                          <div className="text-gray-600">
+                            CH {player.course_handicap ?? "—"}
+                          </div>
+                          <div
+                            className={
+                              strokesFor(player.id) > 0
+                                ? "font-semibold text-gray-900"
+                                : "text-gray-500"
+                            }
+                          >
+                            Nassau:{" "}
+                            {strokesFor(player.id) > 0
+                              ? `Gets ${strokesFor(player.id)}`
+                              : "No stroke here"}
+                          </div>
+                          <div
+                            className={
+                              foursomeStrokesFor(player.id) > 0
+                                ? "font-semibold text-gray-900"
+                                : "text-gray-500"
+                            }
+                          >
+                            Team Match:{" "}
+                            {foursomeStrokesFor(player.id) > 0
+                              ? `Gets ${foursomeStrokesFor(player.id)}`
+                              : "No stroke here"}
+                          </div>
+                        </div>
+                      ) : (
+                        <div
+                          className={`text-xs ${
+                            strokesFor(player.id) > 0
+                              ? "font-semibold text-gray-900"
+                              : "text-gray-500"
+                          }`}
+                        >
+                          CH {player.course_handicap ?? "—"} •{" "}
+                          {strokesFor(player.id) > 0
+                            ? `Gets ${strokesFor(player.id)}`
+                            : "No stroke here"}
+                        </div>
+                      )}
                     </div>
 
                     <input
@@ -732,16 +771,50 @@ matchData.match.nassau ? (
                   >
                     <div>
                       <div className="font-medium">{player.name}</div>
-                      <div
-  className={`text-xs ${
-    strokesFor(player.id) > 0 ? "font-semibold text-gray-900" : "text-gray-500"
-  }`}
->
-  CH {player.course_handicap ?? "—"} •{" "}
-  {strokesFor(player.id) > 0
-    ? `Gets ${strokesFor(player.id)}`
-    : "No stroke here"}
-</div>
+                      {matchData.match.round_format === "friday_combined" ? (
+                        <div className="text-xs">
+                          <div className="text-gray-600">
+                            CH {player.course_handicap ?? "—"}
+                          </div>
+                          <div
+                            className={
+                              strokesFor(player.id) > 0
+                                ? "font-semibold text-gray-900"
+                                : "text-gray-500"
+                            }
+                          >
+                            Nassau:{" "}
+                            {strokesFor(player.id) > 0
+                              ? `Gets ${strokesFor(player.id)}`
+                              : "No stroke here"}
+                          </div>
+                          <div
+                            className={
+                              foursomeStrokesFor(player.id) > 0
+                                ? "font-semibold text-gray-900"
+                                : "text-gray-500"
+                            }
+                          >
+                            Team Match:{" "}
+                            {foursomeStrokesFor(player.id) > 0
+                              ? `Gets ${foursomeStrokesFor(player.id)}`
+                              : "No stroke here"}
+                          </div>
+                        </div>
+                      ) : (
+                        <div
+                          className={`text-xs ${
+                            strokesFor(player.id) > 0
+                              ? "font-semibold text-gray-900"
+                              : "text-gray-500"
+                          }`}
+                        >
+                          CH {player.course_handicap ?? "—"} •{" "}
+                          {strokesFor(player.id) > 0
+                            ? `Gets ${strokesFor(player.id)}`
+                            : "No stroke here"}
+                        </div>
+                      )}
                     </div>
 
                     <input
