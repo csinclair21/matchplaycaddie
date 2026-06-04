@@ -18,15 +18,17 @@ export default function AppNav() {
     setAdminHref(isAdmin ? "/admin/home" : "/admin");
   }, []);
 
+  // Leaderboard, Money, and Claim/Switch Player are intentionally omitted from
+  // the nav for the event: Leaderboard/Money show wrong/blank data for the
+  // friday_combined/nassau formats (to be wired post-event), and Claim is
+  // de-emphasized in favor of the clean landing flow. The pages/routes still
+  // exist and remain reachable by direct URL — only the nav links are removed.
   const links: NavLink[] = [
     { href: "/", label: "Home" },
-    { href: "/leaderboard", label: "Leaderboard" },
     { href: "/teams", label: "Teams" },
     { href: "/score-entry", label: "Enter Scores" },
     { href: "/match-view", label: "Match View" },
     { href: "/schedule", label: "Schedule" },
-    { href: "/money", label: "Money" },
-    { href: "/claim", label: "Claim / Switch Player" },
     { href: adminHref, label: "Admin" },
   ];
 

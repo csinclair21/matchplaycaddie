@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { resolveEventCode } from "@/lib/eventCode";
+import GroupScorecard from "@/components/GroupScorecard";
 
 type Match = {
   id: string;
@@ -40,12 +41,28 @@ type LoadedMatch = {
     locked_at: string | null;
     handicap_allowance_pct: number;
     show_singles: boolean;
+    round_format?:
+      | "standard"
+      | "team_only"
+      | "team_only_3v3"
+      | "nassau"
+      | "foursome_sum2"
+      | "friday_combined";
     team_status: string;
     singles1_status: string;
     singles2_status: string;
     team_markers: Marker[];
     singles1_markers: Marker[];
     singles2_markers: Marker[];
+    nassau?: {
+      front: { status: string; markers: Marker[] };
+      back: { status: string; markers: Marker[] };
+      total: { status: string; markers: Marker[] };
+    } | null;
+    foursome?: {
+      status: string;
+      markers: Marker[];
+    } | null;
     course: {
       id: string;
       name: string;
@@ -125,6 +142,7 @@ function MatchViewInner() {
   const [matchIndex, setMatchIndex] = useState(0);
   const [currentHole, setCurrentHole] = useState(1);
   const [showMatchProgress, setShowMatchProgress] = useState(true);
+  const [showScorecard, setShowScorecard] = useState(false);
 
   const [matches, setMatches] = useState<Match[]>([]);
   const [matchData, setMatchData] = useState<LoadedMatch | null>(null);
@@ -231,42 +249,6 @@ function MatchViewInner() {
     }
   }
 
-  async function resetMatchScores() {
-    if (!matchData) return;
-
-    const confirmed = window.confirm(
-      "Delete all scores for this match? This cannot be undone."
-    );
-
-    if (!confirmed) return;
-
-    const res = await fetch("/api/admin/reset-match-scores", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        matchId: matchData.match.id,
-      }),
-    });
-
-    const data = await res.json().catch(() => ({}));
-
-    if (!res.ok) {
-      alert(data?.error ?? "Failed to reset match scores");
-      return;
-    }
-
-    alert(
-      data.deletedCount > 0
-        ? `Reset ${data.deletedCount} saved score entries for this match.`
-        : "No scores existed for this match."
-    );
-
-    setCurrentHole(1);
-    await loadMatch(matchData.match.id);
-  }
-
   const selectedMatch = matches[matchIndex];
   const hole = matchData?.holes.find((h) => h.hole_number === currentHole) ?? null;
   const holeScores = matchData?.scores[currentHole] ?? {};
@@ -363,9 +345,38 @@ function MatchViewInner() {
                   Stroke Index {hole.stroke_index}
                 </div>
 
-                <div className="mt-2 text-sm font-semibold text-blue-600">
-                  Team Match: {matchData.match.team_status}
-                </div>
+                {(matchData.match.round_format === "nassau" ||
+                  matchData.match.round_format === "friday_combined") &&
+                matchData.match.nassau ? (
+                  <>
+                    <div className="mt-2 space-y-0.5">
+                      <div className="text-sm font-semibold text-blue-600">
+                        Front 9: {matchData.match.nassau.front.status}
+                      </div>
+                      <div className="text-sm font-semibold text-blue-600">
+                        Back 9: {matchData.match.nassau.back.status}
+                      </div>
+                      <div className="text-sm font-semibold text-blue-600">
+                        Total 18: {matchData.match.nassau.total.status}
+                      </div>
+                    </div>
+
+                    {matchData.match.round_format === "friday_combined" &&
+                    matchData.match.foursome ? (
+                      <div className="mt-2 text-sm font-semibold text-purple-700">
+                        Foursome Match (2 best balls):{" "}
+                        {matchData.match.foursome.status}
+                      </div>
+                    ) : null}
+                  </>
+                ) : (
+                  <div className="mt-2 text-sm font-semibold text-blue-600">
+                    {matchData.match.round_format === "foursome_sum2"
+                      ? "Foursome Match (2 best balls): "
+                      : "Team Match: "}
+                    {matchData.match.team_status}
+                  </div>
+                )}
 
                 {matchData.match.show_singles && (
                   <>
@@ -395,21 +406,47 @@ function MatchViewInner() {
 
               <button
                 type="button"
-                onClick={resetMatchScores}
-                className="text-xs font-semibold uppercase tracking-wide text-red-600"
+                onClick={() => setShowScorecard((prev) => !prev)}
+                className="text-xs font-semibold uppercase tracking-wide text-blue-600"
               >
-                Reset This Match
+                {showScorecard ? "Hide Scorecard" : "View Scorecard"}
               </button>
             </div>
+
+            {showScorecard && (
+              <GroupScorecard
+                holes={matchData.holes}
+                players={matchData.players}
+                scores={matchData.scores}
+                strokesReceived={matchData.strokes_received}
+                netLabel={
+                  matchData.match.round_format === "friday_combined"
+                    ? "Net (Nassau)"
+                    : "Net"
+                }
+              />
+            )}
 
             {showMatchProgress && (
               <>
                 <div className="mt-3 text-xs text-gray-600">
                   Hole {currentHole} result:
                 </div>
-                <div className="text-xs text-gray-600">
-                  Team Match: {currentHoleResult(matchData.match.team_markers, currentHole)}
-                </div>
+                {matchData.match.round_format === "nassau" &&
+                matchData.match.nassau ? (
+                  <div className="text-xs text-gray-600">
+                    This hole:{" "}
+                    {currentHoleResult(
+                      matchData.match.nassau.total.markers,
+                      currentHole
+                    )}
+                  </div>
+                ) : (
+                  <div className="text-xs text-gray-600">
+                    Team Match:{" "}
+                    {currentHoleResult(matchData.match.team_markers, currentHole)}
+                  </div>
+                )}
                 {matchData.match.show_singles && (
                   <>
                     <div className="text-xs text-gray-600">
@@ -423,15 +460,48 @@ function MatchViewInner() {
                   </>
                 )}
 
-                <div className="mt-4">
-                  <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">
-                    Team Match Progress
+                {matchData.match.round_format === "nassau" &&
+                matchData.match.nassau ? (
+                  <>
+                    <div className="mt-4">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                        Front 9
+                      </div>
+                      <MatchStrip
+                        markers={matchData.match.nassau.front.markers}
+                        currentHole={currentHole}
+                      />
+                    </div>
+                    <div className="mt-3">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                        Back 9
+                      </div>
+                      <MatchStrip
+                        markers={matchData.match.nassau.back.markers}
+                        currentHole={currentHole}
+                      />
+                    </div>
+                    <div className="mt-3">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                        Total 18
+                      </div>
+                      <MatchStrip
+                        markers={matchData.match.nassau.total.markers}
+                        currentHole={currentHole}
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <div className="mt-4">
+                    <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                      Team Match Progress
+                    </div>
+                    <MatchStrip
+                      markers={matchData.match.team_markers}
+                      currentHole={currentHole}
+                    />
                   </div>
-                  <MatchStrip
-                    markers={matchData.match.team_markers}
-                    currentHole={currentHole}
-                  />
-                </div>
+                )}
 
                 {matchData.match.show_singles && (
                   <>

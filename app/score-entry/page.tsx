@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { resolveEventCode } from "@/lib/eventCode";
+import GroupScorecard from "@/components/GroupScorecard";
 
 type Match = {
   id: string;
@@ -80,6 +81,7 @@ export default function ScoreEntryPage() {
   const [matchIndex, setMatchIndex] = useState(0);
   const [currentHole, setCurrentHole] = useState(1);
   const [showMatchProgress, setShowMatchProgress] = useState(false);
+  const [showScorecard, setShowScorecard] = useState(false);
   const [matches, setMatches] = useState<Match[]>([]);
   const [matchData, setMatchData] = useState<LoadedMatch | null>(null);
   const [draftScores, setDraftScores] = useState<
@@ -545,7 +547,7 @@ matchData.match.nassau ? (
                 : "Saved scores shown in hole dots below"}
             </div>
 
-            <div className="mt-4">
+            <div className="mt-4 flex gap-3">
               <button
                 type="button"
                 onClick={() => setShowMatchProgress((prev) => !prev)}
@@ -553,7 +555,29 @@ matchData.match.nassau ? (
               >
                 {showMatchProgress ? "Hide Match Progress" : "Show Match Progress"}
               </button>
+
+              <button
+                type="button"
+                onClick={() => setShowScorecard((prev) => !prev)}
+                className="text-xs font-semibold uppercase tracking-wide text-blue-600"
+              >
+                {showScorecard ? "Hide Scorecard" : "View Scorecard"}
+              </button>
             </div>
+
+            {showScorecard && (
+              <GroupScorecard
+                holes={matchData.holes}
+                players={matchData.players}
+                scores={matchData.scores}
+                strokesReceived={matchData.strokes_received}
+                netLabel={
+                  matchData.match.round_format === "friday_combined"
+                    ? "Net (Nassau)"
+                    : "Net"
+                }
+              />
+            )}
 
             {showMatchProgress && (
               <>
