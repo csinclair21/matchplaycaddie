@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
   }
 
-  if (!roundFormat || !["standard", "team_only", "team_only_3v3", "nassau"].includes(roundFormat)) {
+  if (!roundFormat || !["standard", "team_only", "team_only_3v3", "nassau", "foursome_sum2", "friday_combined"].includes(roundFormat)) {
     return NextResponse.json(
       { error: "Round must include a valid format." },
       { status: 400 }

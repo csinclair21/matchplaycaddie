@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   allocateStrokesPerHole,
+  buildLowestBaselineStrokes,
   calculatePlayingHandicap,
   type HoleStroke,
 } from "@/lib/golf/handicap";
@@ -8,6 +9,7 @@ import { supabaseServer } from "@/lib/supabaseServer";
 import {
   calculateMatchResults,
   calculateNassauResults,
+  calculateFoursomeSumResult,
 } from "@/lib/golf/match-engine";
 
 type MatchPlayer = {
@@ -37,7 +39,13 @@ type MatchRow = {
     rating: number;
     par: number;
     handicap_allowance_pct: number;
-    round_format: "standard" | "team_only" | "team_only_3v3" | "nassau";
+    round_format:
+      | "standard"
+      | "team_only"
+      | "team_only_3v3"
+      | "nassau"
+      | "foursome_sum2"
+      | "friday_combined";
     is_locked: boolean;
     locked_at: string | null;
   } | null;
@@ -455,7 +463,10 @@ export async function GET(req: NextRequest) {
       }
     | null = null;
 
-  if (match.round.round_format === "nassau") {
+  if (
+    match.round.round_format === "nassau" ||
+    match.round.round_format === "friday_combined"
+  ) {
     const r = calculateNassauResults(
       holes,
       scoresByHole,
@@ -468,6 +479,10 @@ export async function GET(req: NextRequest) {
       total: { status: r.total.status, markers: r.total.markers },
     };
   }
+
+  // Friday combined: the foursome-vs-foursome match (Foursome A vs Foursome B)
+  // computed from the SAME entered scores, in a separate pass. Filled in below.
+  let foursome: { status: string; markers: Marker[] } | null = null;
 
   // For 3v3 team-only rounds, override the displayed team status/markers so they
   // reflect the combined result across both groups in the round.
@@ -588,6 +603,233 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  // Foursome vs Foursome (sum of two best nets): one combined 18-hole match
+  // across all 8 players in the round, off a single low-of-8 baseline. Mirrors
+  // the 3v3 "two rows combined" gather, but uses the sum-of-two-best rule and a
+  // true low-of-8 baseline (shared helpers), and overrides the displayed strokes
+  // so the on-screen "Gets N" hints match that baseline.
+  if (match.round.round_format === "foursome_sum2") {
+    const { data: roundMatches, error: roundMatchesError } = await db
+      .from("round_matches")
+      .select(
+        `
+          id,
+          team_a1:team_a1_player_id ( id, name, handicap_index ),
+          team_a2:team_a2_player_id ( id, name, handicap_index ),
+          team_b1:team_b1_player_id ( id, name, handicap_index ),
+          team_b2:team_b2_player_id ( id, name, handicap_index )
+        `
+      )
+      .eq("round_id", match.round_id)
+      .order("created_at");
+
+    if (!roundMatchesError && roundMatches) {
+      const roundMatchIds = roundMatches.map((m: any) => m.id);
+
+      const { data: roundScores, error: roundScoresError } = await db
+        .from("hole_scores")
+        .select("match_id, player_id, hole_number, gross_score")
+        .in("match_id", roundMatchIds);
+
+      if (!roundScoresError) {
+        const allPlayersMap = new Map<string, LoadedPlayer>();
+
+        for (const rm of roundMatches as any[]) {
+          const slots = [
+            { side: "A" as const, slot: "a1" as const, player: rm.team_a1 },
+            { side: "A" as const, slot: "a2" as const, player: rm.team_a2 },
+            { side: "B" as const, slot: "b1" as const, player: rm.team_b1 },
+            { side: "B" as const, slot: "b2" as const, player: rm.team_b2 },
+          ];
+
+          for (const entry of slots) {
+            if (!entry.player) continue;
+            if (allPlayersMap.has(entry.player.id)) continue;
+
+            const handicapIndex = entry.player.handicap_index;
+            allPlayersMap.set(entry.player.id, {
+              id: entry.player.id,
+              name: entry.player.name,
+              side: entry.side,
+              slot: entry.slot,
+              handicap_index: handicapIndex,
+              course_handicap:
+                handicapIndex === null
+                  ? null
+                  : calculatePlayingHandicap(
+                      handicapIndex,
+                      match.round.slope,
+                      match.round.rating,
+                      match.round.par,
+                      match.round.handicap_allowance_pct
+                    ),
+            });
+          }
+        }
+
+        const allPlayers = Array.from(allPlayersMap.values());
+
+        const combinedStrokes = buildLowestBaselineStrokes(
+          allPlayers.map((p) => ({
+            id: p.id,
+            handicap_index: p.handicap_index,
+          })),
+          holeStrokeInfo,
+          match.round.slope,
+          match.round.rating,
+          match.round.par,
+          match.round.handicap_allowance_pct
+        );
+
+        const combinedScoresByHole: Record<number, Record<string, number>> = {};
+        for (const row of (roundScores ?? []) as HoleScoreRow[]) {
+          const holeKey = row.hole_number;
+          if (!combinedScoresByHole[holeKey]) combinedScoresByHole[holeKey] = {};
+          combinedScoresByHole[holeKey][row.player_id] = row.gross_score;
+        }
+
+        const combined = calculateFoursomeSumResult(
+          holes,
+          combinedScoresByHole,
+          combinedStrokes,
+          allPlayers
+        );
+
+        matchResults = {
+          ...matchResults,
+          teamMatch: {
+            ...matchResults.teamMatch,
+            status: combined.status,
+            markers: combined.markers,
+          },
+        };
+
+        // Show the correct low-of-8 strokes for the players on this screen.
+        for (const player of players) {
+          if (combinedStrokes[player.id]) {
+            strokesReceived[player.id] = combinedStrokes[player.id];
+          }
+        }
+      }
+    }
+  }
+
+  // Friday combined: from the SAME entered scores, also compute the
+  // foursome-vs-foursome match. Sides are assigned by team_id (Foursome A vs
+  // Foursome B), so the Nassau slotting is ignored for this pass; baseline is
+  // low-of-8. The Nassau result (low-of-4) was computed separately above.
+  if (match.round.round_format === "friday_combined") {
+    const { data: teamRows } = await db
+      .from("teams")
+      .select("id, name")
+      .eq("event_id", match.round.event_id)
+      .order("name");
+
+    const teamA = teamRows?.[0] ?? null;
+    const teamB = teamRows?.[1] ?? null;
+
+    const { data: roundMatches, error: roundMatchesError } = await db
+      .from("round_matches")
+      .select(
+        `
+          id,
+          team_a1:team_a1_player_id ( id, name, handicap_index, team_id ),
+          team_a2:team_a2_player_id ( id, name, handicap_index, team_id ),
+          team_b1:team_b1_player_id ( id, name, handicap_index, team_id ),
+          team_b2:team_b2_player_id ( id, name, handicap_index, team_id )
+        `
+      )
+      .eq("round_id", match.round_id)
+      .order("created_at");
+
+    if (teamA && teamB && !roundMatchesError && roundMatches) {
+      const roundMatchIds = roundMatches.map((m: any) => m.id);
+
+      const { data: roundScores, error: roundScoresError } = await db
+        .from("hole_scores")
+        .select("match_id, player_id, hole_number, gross_score")
+        .in("match_id", roundMatchIds);
+
+      if (!roundScoresError) {
+        type ComboPlayer = {
+          id: string;
+          name: string;
+          handicap_index: number | null;
+          team_id: string | null;
+        };
+
+        const playerMap = new Map<string, ComboPlayer>();
+        for (const rm of roundMatches as any[]) {
+          for (const p of [rm.team_a1, rm.team_a2, rm.team_b1, rm.team_b2]) {
+            if (!p) continue;
+            if (playerMap.has(p.id)) continue;
+            playerMap.set(p.id, {
+              id: p.id,
+              name: p.name,
+              handicap_index: p.handicap_index,
+              team_id: p.team_id ?? null,
+            });
+          }
+        }
+
+        const comboPlayers = Array.from(playerMap.values());
+
+        // Sides by team_id, NOT by slot.
+        const enginePlayers: {
+          id: string;
+          name: string;
+          side: "A" | "B";
+          slot: "a1" | "a2" | "b1" | "b2";
+        }[] = [];
+        for (const p of comboPlayers) {
+          const side: "A" | "B" | null =
+            p.team_id === teamA.id
+              ? "A"
+              : p.team_id === teamB.id
+              ? "B"
+              : null;
+          if (!side) continue;
+          enginePlayers.push({
+            id: p.id,
+            name: p.name,
+            side,
+            slot: side === "A" ? "a1" : "b1",
+          });
+        }
+
+        const combinedStrokes = buildLowestBaselineStrokes(
+          comboPlayers.map((p) => ({
+            id: p.id,
+            handicap_index: p.handicap_index,
+          })),
+          holeStrokeInfo,
+          match.round.slope,
+          match.round.rating,
+          match.round.par,
+          match.round.handicap_allowance_pct
+        );
+
+        const combinedScoresByHole: Record<number, Record<string, number>> = {};
+        for (const row of (roundScores ?? []) as HoleScoreRow[]) {
+          const holeKey = row.hole_number;
+          if (!combinedScoresByHole[holeKey]) combinedScoresByHole[holeKey] = {};
+          combinedScoresByHole[holeKey][row.player_id] = row.gross_score;
+        }
+
+        const result = calculateFoursomeSumResult(
+          holes,
+          combinedScoresByHole,
+          combinedStrokes,
+          enginePlayers,
+          teamA.name,
+          teamB.name
+        );
+
+        foursome = { status: result.status, markers: result.markers };
+      }
+    }
+  }
+
   return NextResponse.json({
     match: {
       id: match.id,
@@ -607,6 +849,7 @@ export async function GET(req: NextRequest) {
       singles1_markers: matchResults.singles1.markers,
       singles2_markers: matchResults.singles2.markers,
       nassau,
+      foursome,
       course: {
         id: courseLookup.course.id,
         name: match.round.course_name,

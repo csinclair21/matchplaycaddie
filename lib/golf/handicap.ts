@@ -78,3 +78,51 @@ export function allocateStrokesPerHole(
 
   return strokes;
 }
+
+// Builds per-hole stroke maps for a group of players off a single baseline:
+// the LOWEST course handicap among the supplied players. Each player gets
+// (their course handicap − that lowest), allocated across the holes by stroke
+// index. Used for the foursome-vs-foursome match (pass all 8 players → low-of-8);
+// callers that want a different baseline (e.g. Nassau's low-of-4) simply pass a
+// different player set. Reuses calculatePlayingHandicap + allocateStrokesPerHole.
+export function buildLowestBaselineStrokes(
+  players: { id: string; handicap_index: number | null }[],
+  holes: HoleStroke[],
+  slopeRating: number,
+  courseRating: number,
+  coursePar: number,
+  allowancePct: number = 100
+): Record<string, Record<number, number>> {
+  const courseHandicaps: Record<string, number | null> = {};
+  for (const p of players) {
+    courseHandicaps[p.id] =
+      p.handicap_index === null
+        ? null
+        : calculatePlayingHandicap(
+            p.handicap_index,
+            slopeRating,
+            courseRating,
+            coursePar,
+            allowancePct
+          );
+  }
+
+  const valid = Object.values(courseHandicaps).filter(
+    (v): v is number => v !== null
+  );
+  const lowest = valid.length > 0 ? Math.min(...valid) : 0;
+
+  const zeroStrokeMap = Object.fromEntries(
+    holes.map((h) => [h.hole_number, 0])
+  ) as Record<number, number>;
+
+  const result: Record<string, Record<number, number>> = {};
+  for (const p of players) {
+    const ch = courseHandicaps[p.id];
+    const strokes = ch === null ? 0 : Math.max(0, ch - lowest);
+    result[p.id] =
+      strokes === 0 ? zeroStrokeMap : allocateStrokesPerHole(strokes, holes);
+  }
+
+  return result;
+}

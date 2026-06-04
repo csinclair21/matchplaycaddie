@@ -188,6 +188,21 @@ export default function AdminRoundSetupPage() {
       }
     }
 
+    // Foursome-vs-foursome duplicate guard: it's one combined match across both
+    // rows, so no player may appear in more than one of the 8 slots in the round.
+    // friday_combined shares this rule (8 distinct players across both rows).
+    if (roundFormat === "foursome_sum2" || roundFormat === "friday_combined") {
+      const allIds = matches
+        .flatMap((m) => [m.a1, m.a2, m.b1, m.b2])
+        .filter((id) => id !== "");
+      if (new Set(allIds).size !== allIds.length) {
+        alert(
+          "A player is assigned to more than one slot in this round. Each of the 8 players can appear only once across both matches."
+        );
+        return;
+      }
+    }
+
     const holesRes = await fetch(
       `/api/admin/get-course-holes?course_id=${encodeURIComponent(selectedCourse.id)}`,
       { credentials: "include" }
@@ -286,7 +301,7 @@ export default function AdminRoundSetupPage() {
   // 2-man pairs can come from the same foursome, and excludes any player
   // already chosen in the other three slots of that match (duplicate guard).
   function slotOptions(idx: number, slot: "a1" | "a2" | "b1" | "b2") {
-    if (roundFormat !== "nassau") {
+    if (roundFormat !== "nassau" && roundFormat !== "friday_combined") {
       return slot.startsWith("a") ? teamA : teamB;
     }
 
@@ -336,6 +351,8 @@ export default function AdminRoundSetupPage() {
               <option value="team_only">Team Match Only (2v2)</option>
               <option value="team_only_3v3">Team Match Only (3v3)</option>
               <option value="nassau">Nassau (2v2 best ball — F/B/Total)</option>
+              <option value="foursome_sum2">Foursome vs Foursome (2 best balls)</option>
+              <option value="friday_combined">Friday Combined (Nassau + Foursome match)</option>
             </select>
           </div>
 

@@ -25,7 +25,13 @@ type MatchStatus = {
   markers: HoleMarker[];
 };
 
-type RoundFormat = "standard" | "team_only" | "team_only_3v3" | "nassau";
+type RoundFormat =
+  | "standard"
+  | "team_only"
+  | "team_only_3v3"
+  | "nassau"
+  | "foursome_sum2"
+  | "friday_combined";
 
 function emptyMarkers(holes: Hole[]): HoleMarker[] {
   return holes.map((hole) => ({
@@ -320,4 +326,72 @@ export function calculateNassauResults(
     back: compute(backHoles),
     total: compute(holes),
   };
+}
+
+// Foursome vs Foursome: one combined 18-hole match. Each hole, sum the TWO
+// best (lowest) net balls per side and compare the sums (lower wins, tie =
+// halve). Sides come from the slots; a hole only counts once BOTH sides have
+// at least two net scores. Strokes are supplied by the caller off the
+// low-of-8 baseline. Reuses the untouched buildStatus for running status,
+// dormie, and closeout — the live best-ball math is not modified.
+export function calculateFoursomeSumResult(
+  holes: Hole[],
+  scores: ScoresByHole,
+  strokes: Strokes,
+  players: Player[],
+  labelA = "Foursome A",
+  labelB = "Foursome B"
+): MatchStatus {
+  const teamAPlayers = players.filter((p) => p.side === "A");
+  const teamBPlayers = players.filter((p) => p.side === "B");
+
+  const sumTwoBestNet = (
+    sidePlayers: Player[],
+    holeNumber: number
+  ): number | null => {
+    const nets: number[] = [];
+    for (const p of sidePlayers) {
+      const gross = scores[holeNumber]?.[p.id];
+      if (gross == null) continue;
+      const stroke = strokes[p.id]?.[holeNumber] ?? 0;
+      nets.push(gross - stroke);
+    }
+    if (nets.length < 2) return null;
+    nets.sort((a, b) => a - b);
+    return nets[0] + nets[1];
+  };
+
+  let holesWonA = 0;
+  let holesWonB = 0;
+  let holesPlayed = 0;
+  const markers: HoleMarker[] = [];
+
+  for (const hole of holes) {
+    const sumA = sumTwoBestNet(teamAPlayers, hole.hole_number);
+    const sumB = sumTwoBestNet(teamBPlayers, hole.hole_number);
+
+    if (sumA === null || sumB === null) {
+      markers.push({ hole_number: hole.hole_number, winner: null });
+      continue;
+    }
+
+    holesPlayed++;
+
+    if (sumA < sumB) {
+      holesWonA++;
+      markers.push({ hole_number: hole.hole_number, winner: "A" });
+    } else if (sumB < sumA) {
+      holesWonB++;
+      markers.push({ hole_number: hole.hole_number, winner: "B" });
+    } else {
+      markers.push({ hole_number: hole.hole_number, winner: "HALVE" });
+    }
+  }
+
+  const status =
+    holesPlayed === 0
+      ? "No scores yet"
+      : buildStatus(labelA, labelB, holesWonA, holesWonB, holesPlayed, holes.length);
+
+  return { status, holesWonA, holesWonB, holesPlayed, markers };
 }

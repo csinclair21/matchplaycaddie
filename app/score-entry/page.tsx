@@ -38,7 +38,13 @@ type LoadedMatch = {
     singles1_status: string;
     singles2_status: string;
     show_singles: boolean;
-    round_format?: "standard" | "team_only" | "team_only_3v3" | "nassau";
+    round_format?:
+      | "standard"
+      | "team_only"
+      | "team_only_3v3"
+      | "nassau"
+      | "foursome_sum2"
+      | "friday_combined";
     team_markers: { hole_number: number; winner: "A" | "B" | "HALVE" | null }[];
     singles1_markers: { hole_number: number; winner: "A" | "B" | "HALVE" | null }[];
     singles2_markers: { hole_number: number; winner: "A" | "B" | "HALVE" | null }[];
@@ -46,6 +52,10 @@ type LoadedMatch = {
       front: { status: string; markers: { hole_number: number; winner: "A" | "B" | "HALVE" | null }[] };
       back: { status: string; markers: { hole_number: number; winner: "A" | "B" | "HALVE" | null }[] };
       total: { status: string; markers: { hole_number: number; winner: "A" | "B" | "HALVE" | null }[] };
+    } | null;
+    foursome?: {
+      status: string;
+      markers: { hole_number: number; winner: "A" | "B" | "HALVE" | null }[];
     } | null;
     course: {
       id: string;
@@ -472,21 +482,35 @@ export default function ScoreEntryPage() {
   Index {hole.stroke_index}
 </div>
 
-{matchData.match.round_format === "nassau" && matchData.match.nassau ? (
-  <div className="mt-2 space-y-0.5">
-    <div className="text-sm font-semibold text-blue-600">
-      Front 9: {matchData.match.nassau.front.status}
+{(matchData.match.round_format === "nassau" ||
+  matchData.match.round_format === "friday_combined") &&
+matchData.match.nassau ? (
+  <>
+    <div className="mt-2 space-y-0.5">
+      <div className="text-sm font-semibold text-blue-600">
+        Front 9: {matchData.match.nassau.front.status}
+      </div>
+      <div className="text-sm font-semibold text-blue-600">
+        Back 9: {matchData.match.nassau.back.status}
+      </div>
+      <div className="text-sm font-semibold text-blue-600">
+        Total 18: {matchData.match.nassau.total.status}
+      </div>
     </div>
-    <div className="text-sm font-semibold text-blue-600">
-      Back 9: {matchData.match.nassau.back.status}
-    </div>
-    <div className="text-sm font-semibold text-blue-600">
-      Total 18: {matchData.match.nassau.total.status}
-    </div>
-  </div>
+
+    {matchData.match.round_format === "friday_combined" &&
+    matchData.match.foursome ? (
+      <div className="mt-2 text-sm font-semibold text-purple-700">
+        Foursome Match (2 best balls): {matchData.match.foursome.status}
+      </div>
+    ) : null}
+  </>
 ) : (
   <div className="mt-2 text-sm font-semibold text-blue-600">
-    Team Match: {matchData.match.team_status}
+    {matchData.match.round_format === "foursome_sum2"
+      ? "Foursome Match (2 best balls): "
+      : "Team Match: "}
+    {matchData.match.team_status}
   </div>
 )}
 
